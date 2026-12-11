@@ -276,3 +276,12 @@ const revealObserver = new IntersectionObserver((entries, observer) => {
 }, { threshold: 0.12 });
 
 document.querySelectorAll(".reveal").forEach((element) => revealObserver.observe(element));
+const credToggle = document.querySelector(".credentials-toggle");
+if (credToggle) {
+  credToggle.addEventListener("click", () => {
+    const open = credToggle.getAttribute("aria-expanded") === "true";
+    document.querySelectorAll(".credential-extra").forEach((row) => { row.hidden = open; row.classList.add("is-visible"); });
+    credToggle.setAttribute("aria-expanded", String(!open));
+    credToggle.textContent = open ? "Show all 10 certificates" : "Show fewer";
+  });
+}

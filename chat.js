@@ -1,0 +1,273 @@
+(() => {
+  const root = document.querySelector("#chat-widget");
+  if (!root) return;
+  const launcher = root.querySelector(".chat-launcher");
+  const panel = root.querySelector(".chat-panel");
+  const log = root.querySelector(".chat-log");
+  const form = root.querySelector(".chat-form");
+  const input = root.querySelector(".chat-input");
+  const sendBtn = root.querySelector(".chat-send");
+  const closeBtn = root.querySelector(".chat-close");
+  const suggestions = root.querySelector(".chat-suggestions");
+  const calendarDialog = document.querySelector("#calendar-dialog");
+
+  const CV_URL = "img/cv/AnasBenAmorCV.pdf";
+  const EMAIL = "benamoranas2001@gmail.com";
+  const STORE = "portfolio-chat-v2";
+  const WELCOME = "Hi! I'm Anas's AI twin. Ask me about my career, my projects, my skills or my availability. You can also paste a job description and I'll tell you how I fit it.";
+
+  let history = []; // [{role, content}] sent to the API
+  let transcript = []; // [{role, text}] for display/restore
+  let busy = false;
+
+  const save = () => { try { sessionStorage.setItem(STORE, JSON.stringify({ history, transcript })); } catch { /* ignore */ } };
+
+  /* ---------- calendar ---------- */
+  const openCalendar = () => {
+    const frame = calendarDialog.querySelector("iframe");
+    if (!frame.src) frame.src = "https://calendly.com/anasbenomer2018/30min?hide_gdpr_banner=1&background_color=111915&text_color=edf2e9&primary_color=c9ef74";
+    calendarDialog.showModal();
+  };
+  calendarDialog.querySelector(".calendar-close").addEventListener("click", () => calendarDialog.close());
+  calendarDialog.addEventListener("click", (e) => { if (e.target === calendarDialog) calendarDialog.close(); });
+
+  /* ---------- rendering ---------- */
+  const tokenFor = (url) => (/AnasBenAmorCV|\.pdf/i.test(url) ? " [[CV]] " : /calendly/i.test(url) ? " [[CALENDAR]] " : /^mailto:/i.test(url) ? " [[EMAIL]] " : "");
+
+  const parse = (raw) => {
+    let text = raw
+      .replace(/\[([^\]\[]*)\]\(([^)]*)\)/g, (_, label, url) => tokenFor(url) || label)
+      .replace(/mailto:\S+|https?:\/\/\S+|img\/cv\/\S+/gi, (url) => tokenFor(url));
+    const q = text.match(/\[\[Q:\s*([^\]]*)\]\]/);
+    const s = text.match(/\[\[SRC:\s*([^\]]*)\]\]/);
+    const actions = new Set((text.match(/\[\[(CV|CALENDAR|EMAIL|CONTACT)\]\]/g) || []).map((t) => t.slice(2, -2)));
+    text = text.replace(/\[\[(Q|SRC):[^\]]*\]\]/g, "").replace(/\[\[(CV|CALENDAR|EMAIL|CONTACT)\]\]/g, "").replace(/\[\[[^\]]*$/, "");
+    return {
+      body: text.trim(),
+      actions,
+      sources: s ? s[1].trim() : "",
+      questions: q ? q[1].split("|").map((x) => x.trim()).filter(Boolean).slice(0, 3) : [],
+    };
+  };
+
+  const inline = (parent, text) => {
+    text.split(/(\*\*[^*]+\*\*)/).forEach((part) => {
+      if (/^\*\*[^*]+\*\*$/.test(part)) {
+        const b = document.createElement("strong");
+        b.textContent = part.slice(2, -2);
+        parent.appendChild(b);
+      } else if (part) parent.appendChild(document.createTextNode(part));
+    });
+  };
+
+  const actionButton = (label, attrs, onClick) => {
+    const el = document.createElement(attrs ? "a" : "button");
+    el.className = "chat-action";
+    el.textContent = label;
+    if (attrs) Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v));
+    else el.type = "button";
+    if (onClick) el.addEventListener("click", onClick);
+    return el;
+  };
+
+  const showContactForm = (after) => {
+    if (log.querySelector(".chat-contact")) return;
+    const f = document.createElement("form");
+    f.className = "chat-contact";
+    f.innerHTML = `<strong>Leave me a message</strong>
+      <input name="name" placeholder="Your name" required maxlength="100" autocomplete="name" />
+      <input name="company" placeholder="Company (optional)" maxlength="100" autocomplete="organization" />
+      <input name="email" type="email" placeholder="Your email" required maxlength="150" autocomplete="email" />
+      <textarea name="message" placeholder="Your message" required minlength="5" maxlength="2000" rows="3"></textarea>
+      <input name="website" class="chat-hp" tabindex="-1" autocomplete="off" aria-hidden="true" />
+      <button type="submit" class="chat-action">Send message</button><small class="chat-contact-status" role="status"></small>`;
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const status = f.querySelector(".chat-contact-status");
+      const data = Object.fromEntries(new FormData(f));
+      status.textContent = "Sending…";
+      try {
+        const r = await fetch("/api/contact", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+        if (r.status === 501) {
+          const body = encodeURIComponent(`${data.message}\n\n${data.name}${data.company ? ` - ${data.company}` : ""}\n${data.email}`);
+          status.innerHTML = "";
+          status.appendChild(actionButton("Open my email app instead", { href: `mailto:${EMAIL}?subject=Portfolio%20message&body=${body}` }));
+          return;
+        }
+        const out = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(out.error || "Failed");
+        f.innerHTML = "<strong>Thank you!</strong><small>Your message was sent. I will reply within 24 hours.</small>";
+      } catch (err) {
+        status.textContent = err.message || "Could not send. Please email me directly.";
+      }
+    });
+    if (after) after.after(f); else log.appendChild(f);
+    log.scrollTop = log.scrollHeight;
+    f.querySelector("input").focus();
+  };
+
+  const render = (el, raw, { final = false } = {}) => {
+    const { body, actions, sources, questions } = parse(raw);
+    el.textContent = "";
+    let list = null;
+    body.split(/\r?\n/).forEach((l) => {
+      const line = l.trim();
+      const bullet = line.match(/^[-*•]\s+(.*)$/);
+      if (bullet) {
+        if (!list) { list = document.createElement("ul"); el.appendChild(list); }
+        const li = document.createElement("li");
+        inline(li, bullet[1]);
+        list.appendChild(li);
+      } else if (line) {
+        list = null;
+        const p = document.createElement("p");
+        inline(p, line);
+        el.appendChild(p);
+      }
+    });
+    if (!final) return { questions: [], body };
+    if (actions.size) {
+      const bar = document.createElement("div");
+      bar.className = "chat-actions";
+      if (actions.has("CV")) bar.appendChild(actionButton("Download résumé (PDF)", { href: CV_URL, download: "Anas_Ben_Amor_CV.pdf" }));
+      if (actions.has("CALENDAR")) bar.appendChild(actionButton("Book a 30-min call", null, openCalendar));
+      if (actions.has("CONTACT")) bar.appendChild(actionButton("Leave me a message", null, () => showContactForm(el)));
+      if (actions.has("EMAIL")) bar.appendChild(actionButton("Send an email", { href: `mailto:${EMAIL}` }));
+      el.appendChild(bar);
+    }
+    if (sources) {
+      const src = document.createElement("div");
+      src.className = "chat-sources";
+      src.textContent = `Sources: ${sources}`;
+      el.appendChild(src);
+    }
+    return { questions, body };
+  };
+
+  const addTools = (el, body, question) => {
+    const tools = document.createElement("div");
+    tools.className = "chat-tools";
+    const mk = (label, title, fn) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = label; b.title = title; b.setAttribute("aria-label", title);
+      b.addEventListener("click", () => fn(b));
+      tools.appendChild(b);
+    };
+    mk("Copy", "Copy answer", async (b) => {
+      try { await navigator.clipboard.writeText(body); b.textContent = "Copied"; } catch { b.textContent = "Press Ctrl+C"; }
+      setTimeout(() => (b.textContent = "Copy"), 1500);
+    });
+    const rate = (rating) => (b) => {
+      fetch("/api/feedback", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rating, question, answer: body }) }).catch(() => {});
+      tools.querySelectorAll("button").forEach((x) => { if (x.dataset.rate) x.disabled = true; });
+      b.textContent = "Thanks";
+    };
+    mk("👍", "Helpful", rate("up")); tools.lastChild.dataset.rate = "1";
+    mk("👎", "Not helpful", rate("down")); tools.lastChild.dataset.rate = "1";
+    el.appendChild(tools);
+  };
+
+  const add = (role, text, opts = {}) => {
+    const el = document.createElement("div");
+    el.className = `chat-msg chat-${role}`;
+    if (role === "bot") render(el, text, { final: opts.final !== false }); else el.textContent = text;
+    log.appendChild(el);
+    log.scrollTop = log.scrollHeight;
+    return el;
+  };
+
+  /* ---------- conversation ---------- */
+  const ask = async (question) => {
+    const text = question.trim().slice(0, 4000);
+    if (!text || busy) return;
+    if (text === "Match me to a job offer") {
+      input.placeholder = "Paste the job description here…";
+      input.focus();
+      return;
+    }
+    busy = true;
+    sendBtn.disabled = true;
+    suggestions.hidden = true;
+    add("user", text.length > 400 ? `${text.slice(0, 400)}…` : text);
+    history.push({ role: "user", content: text });
+    transcript.push({ role: "user", text: text.length > 400 ? `${text.slice(0, 400)}…` : text });
+    const el = add("bot", "Thinking…", { final: false });
+    el.classList.add("is-pending");
+    let full = "";
+    let ok = false;
+    try {
+      const res = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: history.slice(-8) }) });
+      if (!(res.headers.get("content-type") || "").includes("text/event-stream")) {
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.reply) { full = data.reply; render(el, full); el.classList.remove("is-pending"); ok = true; }
+        else throw new Error(data.error || "Request failed");
+      }
+      if (!ok) {
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const parts = buffer.split("\n\n");
+        buffer = parts.pop();
+        for (const part of parts) {
+          const line = part.trim();
+          if (!line.startsWith("data:")) continue;
+          const evt = JSON.parse(line.slice(5));
+          if (evt.t) { full += evt.t; el.classList.remove("is-pending"); render(el, full); log.scrollTop = log.scrollHeight; }
+          if (evt.error && !full) throw new Error(evt.error);
+        }
+      }
+      if (!full.trim()) throw new Error("Request failed");
+      ok = true;
+      }
+    } catch (err) {
+      el.classList.remove("is-pending");
+      el.textContent = err.message && err.message !== "Request failed" ? err.message : "Sorry, the assistant is unavailable right now. Please email me directly.";
+      history.pop(); transcript.pop();
+    }
+    if (ok) {
+      const { questions, body } = render(el, full, { final: true });
+      addTools(el, body, text);
+      history.push({ role: "assistant", content: body });
+      transcript.push({ role: "bot", text: full });
+      
+    }
+    save();
+    busy = false;
+    sendBtn.disabled = false;
+    input.placeholder = "Ask a question…";
+    log.scrollTop = log.scrollHeight;
+    input.focus();
+  };
+
+  /* ---------- UI wiring ---------- */
+  const setOpen = (open) => {
+    panel.hidden = !open;
+    launcher.setAttribute("aria-expanded", String(open));
+    root.classList.toggle("is-open", open);
+    if (open) { log.scrollTop = log.scrollHeight; input.focus(); }
+  };
+
+  const autosize = () => { input.style.height = "auto"; input.style.height = `${Math.min(input.scrollHeight, 120)}px`; };
+  input.addEventListener("input", autosize);
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); }
+  });
+  form.addEventListener("submit", (e) => { e.preventDefault(); const v = input.value; input.value = ""; autosize(); ask(v); });
+  suggestions.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) ask(b.textContent); });
+  launcher.addEventListener("click", () => setOpen(panel.hidden));
+  closeBtn.addEventListener("click", () => { setOpen(false); launcher.focus(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !panel.hidden && !calendarDialog.open) setOpen(false); });
+
+  // restore the conversation of this browser session
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(STORE) || "null");
+    if (saved && Array.isArray(saved.transcript)) { history = saved.history || []; transcript = saved.transcript; }
+  } catch { /* ignore */ }
+  add("bot", WELCOME, { final: false });
+  transcript.forEach((m) => add(m.role, m.text));
+  suggestions.hidden = transcript.length > 0;
+})();
