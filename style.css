@@ -3597,4 +3597,8 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--orange);outline-off
 
 .chat-suggestions{max-height:none}
 .chat-input::-webkit-resizer{display:none}
+/* only the text box grows; Send and mic keep their size, aligned at the bottom */
+.chat-form{align-items:flex-end}
+.chat-send,.chat-mic{flex-shrink:0;height:42px}
+.chat-input{min-height:42px}
 @media (max-width:600px){.chat-input,.chat-contact input,.chat-contact textarea{font-size:16px}}
