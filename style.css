@@ -3560,7 +3560,12 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--orange);outline-off
 .chat-send:disabled{opacity:.5;cursor:default}
 .chat-note{margin:0;padding:0 16px 10px;font-size:11px;color:var(--muted)}
 .back-to-top{bottom:84px!important}
-@media (max-width:600px){.chat-widget{right:12px;bottom:12px}.chat-panel{height:calc(100vh - 24px)}}
+@media (max-width:600px){
+  .chat-widget{right:12px;bottom:12px}
+  .chat-panel{height:calc(100vh - 24px);height:calc(var(--chat-vh,100dvh) - 24px)}
+  .chat-header{flex-shrink:0}
+  .chat-close{flex-shrink:0;width:44px;height:44px;margin:-8px -8px 0 0;border-radius:50%;background:rgba(127,150,130,.2)}
+}
 
 .chat-msg p{margin:0 0 8px}.chat-msg p:last-child{margin-bottom:0}
 .chat-bot{white-space:normal}
@@ -3588,3 +3593,4 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--orange);outline-off
 
 .chat-suggestions{max-height:none}
 .chat-input::-webkit-resizer{display:none}
+@media (max-width:600px){.chat-input,.chat-contact input,.chat-contact textarea{font-size:16px}}

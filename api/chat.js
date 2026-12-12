@@ -31,6 +31,9 @@ Rules:
   [[CALENDAR]] = the user wants to book a call/interview or asks about availability.
   [[EMAIL]] = the user wants to email me.
   [[CONTACT]] = the user wants to leave a message or be contacted back (a message form appears).
+  [[GITHUB]] = the user asks for my GitHub profile.
+  [[REPO:repository-name]] = the user asks about a specific project (or its code). repository-name is the last part of that project's "Repository" line in the KNOWLEDGE, copied exactly. Never guess one: if the project has no Repository line, add no token. At most 3.
+  Only use [[GITHUB]] or [[REPO:...]] in those two cases, never in other answers.
   Combine them if useful, e.g. "[[CV]] [[CALENDAR]]". Do not mention tokens in the text.
 - ALWAYS finish with one more line (after the action tokens), exactly in this format:
   [[SRC: short source names, comma separated, e.g. Experience GRDF, Skills, Project ELT Pipeline]]

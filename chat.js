@@ -12,6 +12,7 @@
   const calendarDialog = document.querySelector("#calendar-dialog");
 
   const CV_URL = "img/cv/AnasBenAmorCV.pdf";
+  const GITHUB_URL = "https://github.com/AnasBenAmor10";
   const EMAIL = "benamoranas2001@gmail.com";
   const STORE = "portfolio-chat-v2";
   const WELCOME = "Hi! I'm Anas's AI twin. Ask me about my career, my projects, my skills or my availability. You can also paste a job description and I'll tell you how I fit it.";
@@ -32,19 +33,27 @@
   calendarDialog.addEventListener("click", (e) => { if (e.target === calendarDialog) calendarDialog.close(); });
 
   /* ---------- rendering ---------- */
-  const tokenFor = (url) => (/AnasBenAmorCV|\.pdf/i.test(url) ? " [[CV]] " : /calendly/i.test(url) ? " [[CALENDAR]] " : /^mailto:/i.test(url) ? " [[EMAIL]] " : "");
+  const githubToken = (url) => {
+    const m = url.match(/github\.com\/AnasBenAmor10(?:\/([\w.-]*\w))?/i);
+    return m ? (m[1] ? ` [[REPO:${m[1]}]] ` : " [[GITHUB]] ") : "";
+  };
+  const tokenFor = (url) => (/github\.com/i.test(url) ? githubToken(url) : /AnasBenAmorCV|\.pdf/i.test(url) ? " [[CV]] " : /calendly/i.test(url) ? " [[CALENDAR]] " : /^mailto:/i.test(url) ? " [[EMAIL]] " : "");
 
   const parse = (raw) => {
     let text = raw
       .replace(/\[([^\]\[]*)\]\(([^)]*)\)/g, (_, label, url) => tokenFor(url) || label)
       .replace(/mailto:\S+|https?:\/\/\S+|img\/cv\/\S+/gi, (url) => tokenFor(url));
+    text = text.replace(/^[^\n:\[]{0,40}:[ \t]*((?:\[\[[^\]\n]*\]\][ \t]*)+)$/gm, "$1"); // "Lien direct : [[GITHUB]]" -> button only
     const q = text.match(/\[\[Q:\s*([^\]]*)\]\]/);
     const s = text.match(/\[\[SRC:\s*([^\]]*)\]\]/);
     const actions = new Set((text.match(/\[\[(CV|CALENDAR|EMAIL|CONTACT)\]\]/g) || []).map((t) => t.slice(2, -2)));
-    text = text.replace(/\[\[(Q|SRC):[^\]]*\]\]/g, "").replace(/\[\[(CV|CALENDAR|EMAIL|CONTACT)\]\]/g, "").replace(/\[\[[^\]]*$/, "");
+    const repos = [...new Set([...text.matchAll(/\[\[REPO:\s*([\w.-]+)\s*\]\]/g)].map((m) => m[1]))].slice(0, 3);
+    text = text.replace(/\[\[(Q|SRC|REPO):[^\]]*\]\]/g, "").replace(/\[\[GITHUB\]\]/g, () => { actions.add("GITHUB"); return ""; }).replace(/\[\[(CV|CALENDAR|EMAIL|CONTACT)\]\]/g, "").replace(/\[\[[^\]]*$/, "");
     return {
-      body: text.trim(),
+      // drop bullets left empty once their link became a button
+      body: text.replace(/^[ \t]*[-*•][ \t]+\*\*[^*\n]+\*\*[ \t]*:?[ \t]*$/gm, "").trim(),
       actions,
+      repos,
       sources: s ? s[1].trim() : "",
       questions: q ? q[1].split("|").map((x) => x.trim()).filter(Boolean).slice(0, 3) : [],
     };
@@ -107,7 +116,7 @@
   };
 
   const render = (el, raw, { final = false } = {}) => {
-    const { body, actions, sources, questions } = parse(raw);
+    const { body, actions, repos, sources, questions } = parse(raw);
     el.textContent = "";
     let list = null;
     body.split(/\r?\n/).forEach((l) => {
@@ -126,13 +135,16 @@
       }
     });
     if (!final) return { questions: [], body };
-    if (actions.size) {
+    if (actions.size || repos.length) {
       const bar = document.createElement("div");
       bar.className = "chat-actions";
       if (actions.has("CV")) bar.appendChild(actionButton("Download résumé (PDF)", { href: CV_URL, download: "Anas_Ben_Amor_CV.pdf" }));
       if (actions.has("CALENDAR")) bar.appendChild(actionButton("Book a 30-min call", null, openCalendar));
       if (actions.has("CONTACT")) bar.appendChild(actionButton("Leave me a message", null, () => showContactForm(el)));
       if (actions.has("EMAIL")) bar.appendChild(actionButton("Send an email", { href: `mailto:${EMAIL}` }));
+      const external = { target: "_blank", rel: "noopener noreferrer" };
+      repos.forEach((name) => bar.appendChild(actionButton(`GitHub: ${name}`, { href: `${GITHUB_URL}/${name}`, ...external })));
+      if (actions.has("GITHUB")) bar.appendChild(actionButton("View my GitHub", { href: GITHUB_URL, ...external }));
       el.appendChild(bar);
     }
     if (sources) {
@@ -248,8 +260,19 @@
     panel.hidden = !open;
     launcher.setAttribute("aria-expanded", String(open));
     root.classList.toggle("is-open", open);
-    if (open) { log.scrollTop = log.scrollHeight; input.focus(); }
+    // no autofocus on touch screens: the keyboard would cover half the chat on opening
+    if (open) { fitViewport(); log.scrollTop = log.scrollHeight; if (!matchMedia("(pointer: coarse)").matches) input.focus(); }
   };
+
+  // keep the panel (and its close button) inside the visible area when the mobile keyboard is open
+  const fitViewport = () => {
+    const vv = window.visualViewport;
+    if (!vv || panel.hidden || window.innerWidth > 600) { root.style.removeProperty("--chat-vh"); root.style.removeProperty("bottom"); return; }
+    root.style.setProperty("--chat-vh", `${vv.height}px`);
+    root.style.bottom = `${Math.max(0, window.innerHeight - vv.height - vv.offsetTop) + 12}px`;
+  };
+  window.visualViewport?.addEventListener("resize", fitViewport);
+  window.visualViewport?.addEventListener("scroll", fitViewport);
 
   const autosize = () => { input.style.height = "auto"; input.style.height = `${Math.min(input.scrollHeight, 120)}px`; };
   input.addEventListener("input", autosize);
