@@ -255,11 +255,97 @@
     input.focus();
   };
 
+  /* ---------- voice input ---------- */
+  const mic = root.querySelector(".chat-mic");
+  const MAX_SECONDS = 60;
+  let recorder = null;
+  let discard = false;
+
+  // any recorded format -> 16 kHz mono WAV (base64), which Gemini accepts from every browser
+  const toWavBase64 = async (blob) => {
+    const ctx = new AudioContext();
+    const decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
+    ctx.close();
+    const rate = 16000;
+    const offline = new OfflineAudioContext(1, Math.ceil(Math.min(decoded.duration, MAX_SECONDS) * rate), rate);
+    const source = offline.createBufferSource();
+    source.buffer = decoded;
+    source.connect(offline.destination);
+    source.start();
+    const samples = (await offline.startRendering()).getChannelData(0);
+    const view = new DataView(new ArrayBuffer(44 + samples.length * 2));
+    const str = (at, s) => [...s].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+    str(0, "RIFF"); view.setUint32(4, 36 + samples.length * 2, true); str(8, "WAVEfmt ");
+    view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+    view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+    str(36, "data"); view.setUint32(40, samples.length * 2, true);
+    samples.forEach((v, i) => view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, v)) * 0x7fff, true));
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result.split(",")[1]);
+      reader.readAsDataURL(new Blob([view]));
+    });
+  };
+
+  const transcribe = async (blob) => {
+    mic.disabled = true;
+    input.placeholder = "Transcribing…";
+    let message = "Ask a question…";
+    try {
+      const res = await fetch("/api/transcribe", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ audio: await toWavBase64(blob) }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error);
+      if (data.text) { input.value = `${input.value} ${data.text}`.trim().slice(0, 4000); autosize(); input.focus(); }
+      else message = "I did not hear anything, please try again.";
+    } catch (err) {
+      message = err.message || "Voice input failed, please type.";
+    }
+    input.placeholder = message;
+    mic.disabled = false;
+  };
+
+  const stopRecording = () => { if (recorder?.state === "recording") recorder.stop(); };
+
+  const startRecording = async () => {
+    mic.disabled = true;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const chunks = [];
+      recorder = new MediaRecorder(stream);
+      discard = panel.hidden; // chat closed while the permission prompt was open
+      const timer = setTimeout(stopRecording, MAX_SECONDS * 1000);
+      recorder.addEventListener("dataavailable", (e) => chunks.push(e.data));
+      recorder.addEventListener("stop", () => {
+        clearTimeout(timer);
+        stream.getTracks().forEach((t) => t.stop()); // releases the microphone
+        mic.classList.remove("is-recording");
+        mic.setAttribute("aria-pressed", "false");
+        input.placeholder = "Ask a question…";
+        if (!discard) transcribe(new Blob(chunks, { type: recorder.mimeType }));
+      });
+      recorder.start();
+      mic.classList.add("is-recording");
+      mic.setAttribute("aria-pressed", "true");
+      input.placeholder = "Listening… tap the mic to stop";
+      if (discard) stopRecording();
+    } catch {
+      input.placeholder = "Microphone not available, please type.";
+    }
+    mic.disabled = false;
+  };
+
+  // shown only where recording is supported
+  if (navigator.mediaDevices?.getUserMedia && window.MediaRecorder && window.AudioContext && window.OfflineAudioContext) {
+    mic.hidden = false;
+    mic.addEventListener("click", () => (recorder?.state === "recording" ? stopRecording() : startRecording()));
+  }
+
   /* ---------- UI wiring ---------- */
   const setOpen = (open) => {
     panel.hidden = !open;
     launcher.setAttribute("aria-expanded", String(open));
     root.classList.toggle("is-open", open);
+    if (!open) { discard = true; stopRecording(); }
     // no autofocus on touch screens: the keyboard would cover half the chat on opening
     if (open) { fitViewport(); log.scrollTop = log.scrollHeight; if (!matchMedia("(pointer: coarse)").matches) input.focus(); }
   };
