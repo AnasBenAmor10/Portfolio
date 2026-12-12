@@ -60,6 +60,15 @@ const projects = [
     source: "Project summary based on the CV and project description."
   },
   {
+    id: "dbt-doc-builder", category: "data", type: "DATA ENGINEERING / DOCUMENTATION", title: "dbt Documentation Builder",
+    question: "Can a dbt project explain itself, down to every column?",
+    summary: "Turn a dbt project folder into documentation with column-level lineage, entirely in the browser.",
+    overview: "A browser tool that reads a dbt project folder and documents its sources, models, columns, joins, and column lineage. It uses static analysis of the SQL and YAML, needs no install or AI service, and files never leave the user's PC.",
+    workflow: ["Open a dbt project folder in the browser.", "Parse the SQL, Jinja references, and YAML files.", "Explore models, dependencies, and column-level lineage.", "Export to Markdown, CSV, JSON, or a shareable interactive HTML file, or compare two versions."],
+    stack: ["JavaScript", "dbt", "Column lineage", "Snowflake SQL", "HTML", "CSS"],
+    repository: "https://github.com/AnasBenAmor10/dbt-doc-builder"
+  },
+  {
     id: "ambulance-sync", category: "ai", type: "GENAI / HEALTHCARE", title: "Ambulance ER Pre-arrival Sync",
     question: "How do you give emergency teams useful context before arrival?",
     summary: "Turn ambulance conversations into structured information for emergency teams before arrival.",
