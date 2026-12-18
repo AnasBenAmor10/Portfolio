@@ -62,11 +62,13 @@ const projects = [
   {
     id: "dbt-doc-builder", category: "data", type: "DATA ENGINEERING / DOCUMENTATION", title: "dbt Documentation Builder",
     question: "Can a dbt project explain itself, down to every column?",
-    summary: "Turn a dbt project folder into documentation with column-level lineage, entirely in the browser.",
-    overview: "A browser tool that reads a dbt project folder and documents its sources, models, columns, joins, and column lineage. It uses static analysis of the SQL and YAML, needs no install or AI service, and files never leave the user's PC.",
-    workflow: ["Open a dbt project folder in the browser.", "Parse the SQL, Jinja references, and YAML files.", "Explore models, dependencies, and column-level lineage.", "Export to Markdown, CSV, JSON, or a shareable interactive HTML file, or compare two versions."],
+    summary: "Turn a dbt project folder into documentation with column-level lineage, impact analysis, and version comparison, entirely in the browser.",
+    image: "img/Projects/dbt-doc-builder.png", imageAlt: "dbt Documentation Builder showing the model lineage graph of a sample project", imageCaption: "Model lineage of a sample project: sources, staging, intermediate, and marts.",
+    overview: "A browser tool that reads a dbt project folder and documents its sources, models, columns, joins, and column lineage. It adds impact analysis, a search across models, columns, and SQL, and a comparison of two versions to see what may break. It uses static analysis of the SQL and YAML, needs no install or AI service, and files never leave the user's PC.",
+    workflow: ["Open a dbt project folder in the browser.", "Parse the SQL, Jinja references, and YAML files.", "Explore sources, models, dependencies, and column-level lineage.", "Run impact analysis, or compare two versions of the project.", "Export to Excel, Markdown, JSON, or a shareable interactive HTML file."],
     stack: ["JavaScript", "dbt", "Column lineage", "Snowflake SQL", "HTML", "CSS"],
-    repository: "https://github.com/AnasBenAmor10/dbt-doc-builder"
+    repository: "https://github.com/AnasBenAmor10/dbt-doc-builder",
+    demo: "https://dbt-doc-builder.vercel.app"
   },
   {
     id: "ambulance-sync", category: "ai", type: "GENAI / HEALTHCARE", title: "Ambulance ER Pre-arrival Sync",
@@ -157,6 +159,7 @@ const projectFields = {
   workflow: document.querySelector("#doc-workflow"),
   stack: document.querySelector("#doc-stack"),
   repository: document.querySelector("#doc-repository"),
+  demo: document.querySelector("#doc-demo"),
   source: document.querySelector("#doc-source")
 };
 
@@ -248,6 +251,8 @@ projectDirectory.addEventListener("click", (event) => {
   projectFields.stack.replaceChildren(...project.stack.map((technology) => makeText("span", "", technology)));
   projectFields.repository.hidden = !project.repository;
   if (project.repository) projectFields.repository.href = project.repository;
+  projectFields.demo.hidden = !project.demo;
+  if (project.demo) projectFields.demo.href = project.demo;
   projectFields.source.textContent = project.source || "Source code and project README";
   projectDialog.showModal();
 });

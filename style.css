@@ -1201,6 +1201,17 @@ h1>span {
   font-size: 10px;
 }
 
+.doc-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px 20px;
+}
+
+.doc-links a[hidden] {
+  display: none;
+}
+
 .doc-footer a {
   padding-bottom: 3px;
   border-bottom: 1px solid #c76e4e;
